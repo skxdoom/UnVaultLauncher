@@ -87,6 +87,7 @@ public static class InstallWorkflow
             FileFilter = fileFilter,
             BaseURLs = [.. source.Downloaded.Sources.Where(s => s.Query.Length == 0).Select(s => s.BaseURL)],
             InstalledAt = DateTimeOffset.Now,
+            Unregistered = !register,
         }.Save(directory, source.Downloaded.RawBytes);
 
         // Partial installs aren't usable engines, so UE tools shouldn't be pointed at them.

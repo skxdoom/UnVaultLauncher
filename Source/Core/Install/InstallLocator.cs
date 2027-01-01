@@ -42,6 +42,7 @@ public sealed record ExistingInstall(
         FileFilter = Record?.FileFilter,
         BaseURLs = [.. Sources.Where(s => s.Query.Length == 0).Select(s => s.BaseURL)],
         InstalledAt = Record?.InstalledAt ?? DateTimeOffset.Now,
+        Unregistered = Record?.Unregistered ?? false,
     };
 }
 
@@ -65,7 +66,15 @@ public static class InstallLocator
 
         string? folder = directory ?? (target is not null && System.IO.Directory.Exists(target) ? target : null);
         if (folder is not null)
-            return FromRecord(Path.GetFullPath(folder), extraSources, eglItem: null);
+        {
+            folder = Path.GetFullPath(folder);
+            return FromRecord(folder, extraSources, eglItem: null)
+                // EGL's record knows the download locations; what it left in the folder is enough for the rest.
+                ?? ((EGLInstallations.ReadItems().FirstOrDefault(i => i.IsEngine && EngineLibrary.SameFolder(i.InstallLocation, folder) && File.Exists(i.CompleteManifestPath))
+                        ?? EGLInstallations.ReadEngineFolder(folder)) is { } found
+                    ? FromEGL(found, extraSources)
+                    : null);
+        }
         if (target is null)
             return null;
 
@@ -80,9 +89,17 @@ public static class InstallLocator
         var item = EGLInstallations.ReadItems().FirstOrDefault(i =>
             string.Equals(i.AppName, target, StringComparison.OrdinalIgnoreCase)
             && System.IO.Directory.Exists(i.InstallLocation) && File.Exists(i.CompleteManifestPath));
-        if (item is null)
-            return null;
+        if (item is not null)
+            return FromEGL(item, extraSources);
 
+        // Listed nowhere: an engine in the engines folder still counts, as in the app's Engines tab.
+        return EngineLibrary.ScanLocal().FirstOrDefault(e => e.Exists && string.Equals(e.AppName, target, StringComparison.OrdinalIgnoreCase)) is { } engine
+            ? Find(null, engine.Directory, baseURLs: baseURLs)
+            : null;
+    }
+
+    private static ExistingInstall FromEGL(EGLItem item, List<ChunkSource> extraSources)
+    {
         var eglSources = extraSources.Count > 0 ? extraSources : item.BaseURLs.Select(u => new ChunkSource(u.TrimEnd('/'))).ToList();
         if (FromRecord(item.InstallLocation, eglSources, item) is { } adopted)
             return adopted;

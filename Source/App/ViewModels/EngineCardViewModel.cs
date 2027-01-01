@@ -51,7 +51,8 @@ public partial class EngineCardViewModel : ViewModelBase
         : Strings.NotInstalled;
 
     public string? Details =>
-        Local is not null ? $"{Local.Directory}  ·  {ByteSize.Format(Local.InstallSize)}"
+        Local is { InstallSize: 0 } ? Local.Directory // unknown
+        : Local is not null ? $"{Local.Directory}  ·  {ByteSize.Format(Local.InstallSize)}"
         : IsStale ? Localized.Format(Strings.EGLFolderGone, StaleRecord!.Directory)
         : null;
 

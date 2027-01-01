@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using UnVault.Core.Manifests;
 using UnVault.Core.Util;
 
 namespace UnVault.Core.EGL;
@@ -47,18 +48,62 @@ public static class EGLInstallations
         var items = new List<EGLItem>();
         foreach (var path in Directory.EnumerateFiles(ItemsDirectory, "*.item"))
         {
-            try
-            {
-                using var stream = File.OpenRead(path);
-                if (JsonSerializer.Deserialize(stream, EGLJSONContext.Default.EGLItem) is { } item)
-                    items.Add(item);
-            }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            {
-                // A half-written, foreign or locked file shouldn't hide every other install.
-            }
+            // One that can't be read shouldn't hide every other install.
+            if (ReadItem(path) is { } item)
+                items.Add(item);
         }
         return items;
+    }
+
+    /// <summary>
+    /// The engine EGL installed into a folder, from what it leaves in the folder itself ({engine}\.egstore): its ID
+    /// ({InstallationGuid}.mancpn) and its manifest ({InstallationGuid}.manifest). EGL's own records are on the system
+    /// drive, so after reinstalling Windows this is all there is. The download locations aren't kept here. Null when the
+    /// folder has no finished engine install of EGL's.
+    /// </summary>
+    public static EGLItem? ReadEngineFolder(string engineDir)
+    {
+        try
+        {
+            string store = Path.Combine(engineDir, ".egstore");
+            if (!Directory.Exists(store) || !File.Exists(Path.Combine(engineDir, "Engine", "Build", "Build.version")))
+                return null;
+
+            // Plugins EGL put into the engine have theirs here too.
+            foreach (string path in Directory.EnumerateFiles(store, "*.mancpn").OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                string manifest = Path.ChangeExtension(path, ".manifest");
+                if (ReadItem(path) is not { } item || !item.AppName.StartsWith("UE_", StringComparison.Ordinal))
+                    continue;
+                // Not from Build.version, which lacks part of the name: 4.27.2 has been released again as "…Release-4.27-2023.1-Windows".
+                if (Manifest.ReadBuildVersion(manifest) is not { } buildVersion)
+                    continue;
+                item.InstallationGUID = Path.GetFileNameWithoutExtension(path);
+                item.InstallLocation = engineDir;
+                item.ManifestLocation = store;
+                item.CompleteManifestPath = manifest;
+                item.AppVersionString = buildVersion;
+                return item;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A folder that can't be read shouldn't hide the engines beside it.
+        }
+        return null;
+    }
+
+    private static EGLItem? ReadItem(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize(stream, EGLJSONContext.Default.EGLItem);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null; // half-written, foreign or locked
+        }
     }
 
     /// <summary>

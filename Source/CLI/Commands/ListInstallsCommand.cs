@@ -46,7 +46,7 @@ internal sealed class ListInstallsCommand : Command<ListInstallsCommand.Settings
                     Markup.Escape(engine.AppName),
                     Markup.Escape(EngineLibrary.WithoutBranch(engine.BuildVersion)),
                     Markup.Escape(engine.Directory),
-                    ByteSize.Format(engine.InstallSize),
+                    engine.InstallSize == 0 ? "[grey]unknown[/]" : ByteSize.Format(engine.InstallSize),
                     InstalledBy(engine.Kind),
                     installed,
                     notInstalled);

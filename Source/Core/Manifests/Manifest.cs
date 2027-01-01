@@ -47,6 +47,38 @@ public sealed class Manifest
 
     public static Manifest Load(string path) => Parse(File.ReadAllBytes(path));
 
+    /// <summary>
+    /// Just the build a manifest describes ("5.7.4-51494982+++UE5+Release-5.7-Windows"), from the start of the file: an
+    /// engine's whole manifest takes seconds. Nothing is verified. Null when it isn't there or can't be read.
+    /// </summary>
+    public static string? ReadBuildVersion(string path)
+    {
+        const int Enough = 64 * 1024; // the build comes before the file and chunk lists
+        try
+        {
+            using var file = File.OpenRead(path);
+            var start = new byte[Enough];
+            start = start[..file.ReadAtLeast(start, Enough, throwOnEndOfStream: false)];
+            int json = start.AsSpan().StartsWith("\uFEFF"u8) ? 3 : 0;
+            if (start.Length > json && start[json] == (byte)'{')
+                return JSONManifestParser.ReadBuildVersion(start.AsSpan(json));
+
+            if (start.Length < MinHeaderSize || BitConverter.ToUInt32(start) != Magic || (start[36] & StoredEncrypted) != 0)
+                return null;
+            file.Position = BitConverter.ToUInt32(start, 4); // the header's size
+            using Stream body = (start[36] & StoredCompressed) != 0 ? new ZLibStream(file, CompressionMode.Decompress) : file;
+            var meta = new byte[Enough];
+            int length = body.ReadAtLeast(meta, Enough, throwOnEndOfStream: false);
+            using var metaStream = new MemoryStream(meta, 0, length, writable: false);
+            return new SectionReader(metaStream).ReadMeta().BuildVersion is { Length: > 0 } version ? version : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
+                                       or ArgumentException or OverflowException)
+        {
+            return null;
+        }
+    }
+
     public static Manifest Parse(byte[] data)
     {
         var json = data.AsMemory();

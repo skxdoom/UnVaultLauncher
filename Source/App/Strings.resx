@@ -1295,7 +1295,7 @@
     <comment>{0}: a folder, or several separated by commas.</comment>
   </data>
   <data name="EngineRootPurpose" xml:space="preserve">
-    <value>New engines go into a subfolder here.</value>
+    <value>New engines go into a subfolder here, and engines already here are listed.</value>
     <comment>UE_5.8 is a folder name and stays as it is.</comment>
   </data>
   <data name="LeaveEmptyEGLInstallFolder" xml:space="preserve">

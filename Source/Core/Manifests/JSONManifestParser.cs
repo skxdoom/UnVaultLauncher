@@ -30,6 +30,24 @@ internal static class JSONManifestParser
         }
     }
 
+    /// <summary>The build from the first part of a manifest; null if it isn't in that part.</summary>
+    internal static string? ReadBuildVersion(ReadOnlySpan<byte> start)
+    {
+        var reader = new Utf8JsonReader(start, isFinalBlock: false, new JsonReaderState(new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }));
+        reader.Read(); // {
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            bool isBuild = reader.ValueTextEquals("BuildVersionString"u8);
+            if (!reader.Read())
+                break;
+            if (isBuild)
+                return reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            if (!reader.TrySkip())
+                break;
+        }
+        return null;
+    }
+
     private static Manifest Read(ReadOnlySpan<byte> data)
     {
         var reader = new Utf8JsonReader(data, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });

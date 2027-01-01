@@ -62,10 +62,12 @@ public partial class MainViewModel : ViewModelBase
     public bool CloseToTray => Settings.CloseToTray;
 
     /// <summary>Settings were saved: what follows them right away catches up.</summary>
-    internal void SettingsSaved()
+    internal void SettingsSaved(bool enginesFolderChanged)
     {
         OnPropertyChanged(nameof(CloseToTray));
         PruneManifestCache(); // the limit may be lower now
+        if (enginesFolderChanged)
+            _ = RefreshEnginesAsync(includeOwned: false); // it may have engines already
         if (Projects.HasLoaded)
             _ = Projects.LoadAsync(); // the project folders may have changed
     }
@@ -315,11 +317,19 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        await RefreshCoreAsync(includeOwned: !IsFabTab);
+        await RefreshEnginesAsync(includeOwned: !IsFabTab);
         if (IsFabTab)
             await Fab.LoadAsync(includeLibrary: true);
         else if (IsProjectsTab)
             await Projects.LoadAsync();
+    }
+
+    /// <summary>Rescans, and tells UE's tools about engines they don't know of, e.g. after reinstalling Windows.</summary>
+    private async Task RefreshEnginesAsync(bool includeOwned)
+    {
+        await RefreshCoreAsync(includeOwned);
+        var engines = _local;
+        await Task.Run(() => EngineLibrary.RegisterMissing(engines));
     }
 
     [RelayCommand]
@@ -359,7 +369,7 @@ public partial class MainViewModel : ViewModelBase
         LoadingText = Strings.LookingForEngines;
         try
         {
-            _local = await Task.Run(EngineLibrary.ScanLocal);
+            _local = await Task.Run(() => EngineLibrary.ScanLocal(Settings));
             string? accountID = CurrentAccountID;
             if (accountID is null)
                 _owned = [];

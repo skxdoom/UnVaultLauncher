@@ -216,6 +216,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         var settings = _owner.Settings;
+        bool enginesFolderChanged = !string.Equals(settings.EngineInstallRoot, engineRoot, StringComparison.OrdinalIgnoreCase);
         settings.EngineInstallRoot = engineRoot;
         settings.VaultCacheDirectory = vault;
         settings.ProjectDirectories = projectFolders.Count == 0 ? null : projectFolders;
@@ -232,7 +233,7 @@ public partial class SettingsViewModel : ViewModelBase
             Error = Localized.Format(Strings.SettingsSaveFailed, ex.Message);
             return;
         }
-        _owner.SettingsSaved();
+        _owner.SettingsSaved(enginesFolderChanged);
         _owner.CloseDialog();
     }
 

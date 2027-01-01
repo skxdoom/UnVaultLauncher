@@ -31,6 +31,9 @@ public sealed class InstallRecord
 
     public DateTimeOffset InstalledAt { get; set; }
 
+    /// <summary>Installed with --no-register: kept out of LauncherInstalled.dat on purpose, so it isn't added back later.</summary>
+    public bool Unregistered { get; set; }
+
     public static string RecordPath(string installDir) => Path.Combine(InstallJournal.DirectoryFor(installDir), "install.json");
     public static string ManifestPath(string installDir) => Path.Combine(InstallJournal.DirectoryFor(installDir), "install.manifest");
 
